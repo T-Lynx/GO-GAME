@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Go Game</title> <style>
+        :root {
+            /* Palette Configuration */
+            --bg-color: #FAFAFA;
+            --board-bg-start: #FFFFFF;    
+            --board-bg-end: #F5F5F5;      
+            
+            --text-primary: #337DEB;
+            --text-primary-dark: #205BB5; 
+            
+            --line-color: #080808;
+            
+            --btn-bg: #CACACA;
+            --btn-bg-gradient: linear-gradient(145deg, #D6D6D6, #C0C0C0); 
+            --btn-text: #337DEB; 
+            
+            /* Shadows */
+            --shadow-floating: 
+                0 10px 30px -5px rgba(0,0,0,0.1),
+                0 4px 10px rgba(0,0,0,0.05);
+            
+            --shadow-board:
+                0 20px 50px rgba(0,0,0,0.1),
+                0 5px 15px rgba(0,0,0,0.05),
+                inset 0 0 0 1px rgba(0,0,0,0.02);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            background-color: var(--bg-color);
+            background-image: radial-gradient(circle at center, #ffffff 0%, #f0f0f0 100%);
+            color: var(--text-primary);
+            height: 100vh;
+            display: flex;
+            overflow: hidden; 
+        }
+
+        /* --- Layout Structure --- */
+        .app-layout {
+            display: flex;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* --- Sidebar (Controls) --- */
+        .sidebar {
+            width: 320px;
+            background: #fff;
+            border-right: 1px solid rgba(0,0,0,0.05);
+            display: flex;
+            flex-direction: column;
+            padding: 30px;
+            box-shadow: 10px 0 30px rgba(0,0,0,0.02);
+            z-index: 10;
+            flex-shrink: 0;
+        }
+
+        .header { margin-bottom: 30px; }
+        h1 { 
+            font-size: 2rem; 
+            font-weight: 800; 
+            letter-spacing: -1px; 
+            margin-bottom: 5px; 
+            background: linear-gradient(135deg, var(--text-primary) 0%, var(--text-primary-dark) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .subtitle { 
+            color: #999; 
+            font-size: 0.95rem; 
+            font-weight: 600; 
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+        }
+
+        /* --- Player Cards --- */
+        .players-container { flex: 1; display: flex; flex-direction: column; gap: 15px; }
+        
+        .player-card {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 15px;
+            background: #f8f8f8;
+            border-radius: 12px;
+            border: 1px solid transparent;
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+
+        .player-card.active {
+            background: white;
+            border-color: var(--text-primary);
+            box-shadow: var(--shadow-floating);
+            transform: scale(1.02);
+        }
+
+        .player-info { display: flex; align-items: center; gap: 12px; font-weight: 600; }
+        
+        .stone-icon { width: 22px; height: 22px; border-radius: 50%; box-shadow: 0 2px 5px rgba(0,0,0,0.15); }
+        .s-black { background: radial-gradient(circle at 30% 30%, #444, #000); }
+        .s-white { background: radial-gradient(circle at 30% 30%, #fff, #ddd); border: 1px solid #eee; }
+        
+        .score { font-family: 'Courier New', monospace; font-weight: 700; font-size: 1.1rem; }
+
+        /* --- Action Buttons --- */
+        .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: auto; }
+        
+        button {
+            padding: 14px;
+            border: none;
+            border-radius: 10px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: var(--btn-bg);
+            background-image: var(--btn-bg-gradient); 
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05), inset 0 1px 0 rgba(255,255,255,0.4);
+            color: var(--btn-text);
+            font-size: 0.9rem;
+        }
+
+        button:hover { 
+            transform: translateY(-2px); 
+            box-shadow: 0 6px 12px rgba(0,0,0,0.1), inset 0 1px 0 rgba(255,255,255,0.4);
+        }
+        button:active { transform: translateY(0); box-shadow: inset 0 2px 4px rgba(0,0,0,0.1); }
+
+        .btn-primary { 
+            background: var(--text-primary); 
+            background-image: linear-gradient(135deg, #4A8BF0, #205BB5); 
+            color: white; 
+            grid-column: span 2; 
+        }
+        
+        .btn-danger { 
+            background: #fff0f0; 
+            background-image: linear-gradient(135deg, #fff5f5, #ffe0e0);
+            color: #e74c3c; 
+        }
+
+        /* --- Main Game Area (Responsive) --- */
+        .game-area {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            position: relative;
+        }
+
+        .board-container {
+            position: relative;
+            background: linear-gradient(160deg, var(--board-bg-start) 0%, var(--board-bg-end) 100%);
+            border-radius: 12px;
+            box-shadow: var(--shadow-board);
+            width: 100%;
+            height: 100%;
+            max-width: 90vh;
+            max-height: 90vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: transform 0.1s;
+        }
+
+        canvas {
+            display: block;
+            border-radius: 8px;
+            cursor: none; 
+        }
+
+        /* --- Status & Toast --- */
+        .status-bar {
+            margin-top: 20px;
+            text-align: center;
+            font-size: 0.9rem;
+            color: #777;
+            font-weight: 500;
+        }
+
+        .toast {
+            position: absolute;
+            top: 30px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-20px);
+            background: var(--text-primary);
+            color: white;
+            padding: 12px 24px;
+            border-radius: 50px;
+            font-weight: 600;
+            opacity: 0;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            pointer-events: none;
+            box-shadow: 0 10px 20px rgba(51, 125, 235, 0.3);
+            z-index: 100;
+        }
+        .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+        /* --- Modal --- */
+        .modal-overlay {
+            position: fixed; inset: 0;
+            background: rgba(255,255,255,0.7);
+            backdrop-filter: blur(10px);
+            display: flex; justify-content: center; align-items: center;
+            z-index: 50; opacity: 0; pointer-events: none;
+            transition: opacity 0.2s;
+        }
+        .modal-overlay.open { opacity: 1; pointer-events: auto; }
+
+        .modal {
+            background: white; width: 400px; padding: 40px;
+            border-radius: 24px; 
+            box-shadow: 0 30px 60px rgba(0,0,0,0.12);
+            border: 1px solid rgba(0,0,0,0.05); text-align: center;
+        }
+
+        .form-group { margin-bottom: 20px; text-align: left; }
+        label { display: block; margin-bottom: 8px; font-weight: 700; color: var(--text-primary); }
+        select {
+            width: 100%; padding: 12px; border: 2px solid #eee;
+            border-radius: 8px; font-size: 1rem; color: #333; outline: none;
+            transition: border-color 0.2s;
+            background-color: #fafafa;
+        }
+        select:focus { border-color: var(--text-primary); background-color: #fff; }
+
+        @media (max-width: 800px) {
+            .app-layout { flex-direction: column-reverse; }
+            .sidebar { width: 100%; height: auto; flex-direction: row; padding: 15px; gap: 15px; align-items: center; box-shadow: 0 -5px 20px rgba(0,0,0,0.05); }
+            .header, .subtitle { display: none; }
+            .players-container { flex-direction: row; }
+            .player-card { padding: 8px 12px; font-size: 0.8rem; }
+            .actions { display: none; }
+            .btn-primary { display: block; width: 100px; font-size: 0.8rem; padding: 10px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="modal-overlay open" id="settingsModal">
+        <div class="modal">
+            <h1>New Game</h1>
+            <p class="subtitle" style="margin-bottom: 20px; font-size: 0.8rem; color: #aaa;">Lynx x AI</p>
+            
+            <div class="form-group">
+                <label>Board Size</label>
+                <select id="boardSize">
+                    <option value="9">9 × 9 (Blitz)</option>
+                    <option value="13">13 × 13 (Standard)</option>
+                    <option value="19" selected>19 × 19 (Professional)</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Opponent</label>
+                <select id="opponentType">
+                    <option value="human">Human (Local PvP)</option>
+                    <option value="cpu">Computer (AI)</option>
+                </select>
+            </div>
+
+            <button class="btn-primary" onclick="app.startGame()">Start Match</button>
+        </div>
+    </div>
+
+    <div class="app-layout">
+        <div class="sidebar">
+            <div class="header">
+                <h1>Go Game</h1>
+                <p class="subtitle">Lynx x AI</p>
+            </div>
+
+            <div class="players-container">
+                <div id="playerBlack" class="player-card active">
+                    <div class="player-info">
+                        <div class="stone-icon s-black"></div>
+                        <span>Black</span>
+                    </div>
+                    <span class="score" id="scoreBlack">0</span>
+                </div>
+
+                <div id="playerWhite" class="player-card">
+                    <div class="player-info">
+                        <div class="stone-icon s-white"></div>
+                        <span id="whiteLabel">White</span>
+                    </div>
+                    <span class="score" id="scoreWhite">0</span>
+                </div>
+            </div>
+
+            <div class="status-bar" id="gameStatus">Waiting to start...</div>
+
+            <div class="actions">
+                <button class="btn-primary" onclick="app.openSettings()">New Game</button>
+                <button onclick="app.pass()">Pass</button>
+                <button onclick="app.undo()">Undo</button>
+                <button class="btn-danger" onclick="app.resign()">Resign</button>
+            </div>
+        </div>
+
+        <div class="game-area">
+            <div class="board-container" id="boardContainer">
+                <canvas id="goBoard"></canvas>
+            </div>
+            <div class="toast" id="toast">Notification</div>
+        </div>
+    </div>
+
+<script>
+/* Audio Engine */
+const SoundEngine = {
+    ctx: null,
+    init() {
+        window.AudioContext = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioContext();
+    },
+    playTone(freq, type, duration) {
+        if (!this.ctx) this.init();
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const t = this.ctx.currentTime;
+        osc.frequency.setValueAtTime(freq, t);
+        osc.type = type;
+        gain.gain.setValueAtTime(0.5, t);
+        gain.gain.exponentialRampToValueAtTime(0.01, t + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(t + duration);
+    },
+    playClack() {
+        this.playTone(250, 'sine', 0.08); 
+        setTimeout(() => this.playTone(800, 'triangle', 0.05), 10); 
+    },
+    playCapture() {
+        this.playClack();
+        setTimeout(() => this.playClack(), 80);
+        setTimeout(() => this.playClack(), 160);
+    }
+};
+
+/* Game Logic */
+class GoEngine {
+    constructor(size) {
+        this.size = size;
+        this.board = Array(size).fill(null).map(() => Array(size).fill(null));
+        this.turn = 'black';
+        this.history = [];
+        this.captures = { black: 0, white: 0 };
+        this.ko = null;
+        this.passes = 0;
+        this.gameOver = false;
+    }
+    cloneBoard() { return this.board.map(row => [...row]); }
+    placeStone(r, c) {
+        if (this.gameOver || this.board[r][c] !== null) return false;
+        if (this.ko && this.ko.r === r && this.ko.c === c) return false;
+        const opponent = this.turn === 'black' ? 'white' : 'black';
+        const tempBoard = this.cloneBoard();
+        tempBoard[r][c] = this.turn;
+        const capturedStones = this.findDeadGroups(tempBoard, opponent);
+        if (capturedStones.length === 0 && !this.hasLiberties(tempBoard, r, c)) return false;
+        this.history.push({ board: this.cloneBoard(), turn: this.turn, captures: {...this.captures}, ko: this.ko });
+        this.board[r][c] = this.turn;
+        capturedStones.forEach(s => this.board[s.r][s.c] = null);
+        this.captures[this.turn] += capturedStones.length;
+        if (capturedStones.length === 1 && this.countLiberties(this.board, r, c) === 1) this.ko = capturedStones[0];
+        else this.ko = null;
+        this.passes = 0;
+        this.turn = opponent;
+        return { success: true, captured: capturedStones.length };
+    }
+    findDeadGroups(board, color) {
+        const dead = [];
+        const visited = Array(this.size).fill(false).map(() => Array(this.size).fill(false));
+        for (let r=0; r<this.size; r++) {
+            for (let c=0; c<this.size; c++) {
+                if (board[r][c] === color && !visited[r][c]) {
+                    const group = this.getGroup(board, r, c);
+                    group.stones.forEach(s => visited[s.r][s.c] = true);
+                    if (!this.groupHasLiberties(board, group.stones)) dead.push(...group.stones);
+                }
+            }
+        }
+        return dead;
+    }
+    getGroup(board, r, c) {
+        const color = board[r][c];
+        const stones = [];
+        const queue = [{r,c}];
+        const visited = new Set([`${r},${c}`]);
+        while(queue.length) {
+            const curr = queue.pop();
+            stones.push(curr);
+            [[0,1], [0,-1], [1,0], [-1,0]].forEach(([dr, dc]) => {
+                const nr = curr.r + dr, nc = curr.c + dc;
+                if(nr>=0 && nr<this.size && nc>=0 && nc<this.size) {
+                    const key = `${nr},${nc}`;
+                    if(!visited.has(key) && board[nr][nc] === color) {
+                        visited.add(key);
+                        queue.push({r:nr, c:nc});
+                    }
+                }
+            });
+        }
+        return { stones };
+    }
+    hasLiberties(board, r, c) { return this.countLiberties(board, r, c) > 0; }
+    countLiberties(board, r, c) {
+        const group = this.getGroup(board, r, c);
+        const libs = new Set();
+        group.stones.forEach(s => {
+            [[0,1], [0,-1], [1,0], [-1,0]].forEach(([dr, dc]) => {
+                const nr = s.r + dr, nc = s.c + dc;
+                if(nr>=0 && nr<this.size && nc>=0 && nc<this.size && board[nr][nc] === null) libs.add(`${nr},${nc}`);
+            });
+        });
+        return libs.size;
+    }
+    groupHasLiberties(board, stones) {
+        for(let s of stones) {
+             for(let [dr, dc] of [[0,1], [0,-1], [1,0], [-1,0]]) {
+                 const nr = s.r+dr, nc = s.c+dc;
+                 if(nr>=0 && nr<this.size && nc>=0 && nc<this.size && board[nr][nc] === null) return true;
+             }
+        }
+        return false;
+    }
+    undo() {
+        if(this.history.length === 0) return false;
+        const state = this.history.pop();
+        this.board = state.board;
+        this.turn = state.turn;
+        this.captures = state.captures;
+        this.ko = state.ko;
+        this.passes = 0;
+        this.gameOver = false;
+        return true;
+    }
+    pass() {
+        this.passes++;
+        if(this.passes >= 2) { this.gameOver = true; return true; }
+        this.history.push({ board: this.cloneBoard(), turn: this.turn, captures: {...this.captures}, ko: this.ko });
+        this.turn = this.turn === 'black' ? 'white' : 'black';
+        return false;
+    }
+    calculateScore() {
+        let territory = { black: 0, white: 0 };
+        const visited = Array(this.size).fill(false).map(() => Array(this.size).fill(false));
+        for(let r=0; r<this.size; r++){
+            for(let c=0; c<this.size; c++){
+                if(this.board[r][c] === null && !visited[r][c]){
+                    let region = [], borders = new Set();
+                    let queue = [{r,c}]; visited[r][c] = true;
+                    while(queue.length){
+                        let curr = queue.pop();
+                        region.push(curr);
+                        [[0,1],[0,-1],[1,0],[-1,0]].forEach(([dr,dc])=>{
+                            const nr=curr.r+dr, nc=curr.c+dc;
+                            if(nr>=0 && nr<this.size && nc>=0 && nc<this.size){
+                                if(this.board[nr][nc]===null){
+                                    if(!visited[nr][nc]){ visited[nr][nc]=true; queue.push({r:nr,c:nc}); }
+                                } else { borders.add(this.board[nr][nc]); }
+                            }
+                        });
+                    }
+                    if(borders.size === 1) {
+                        if(borders.has('black')) territory.black += region.length;
+                        else territory.white += region.length;
+                    }
+                }
+            }
+        }
+        return territory;
+    }
+}
+
+class AIPlayer {
+    constructor(engine) { this.engine = engine; }
+    makeMove() { return new Promise(resolve => { setTimeout(() => { resolve(this.getBestMove()); }, 500); }); }
+    getBestMove() {
+        const moves = [];
+        const sz = this.engine.size;
+        for(let r=0; r<sz; r++) {
+            for(let c=0; c<sz; c++) {
+                if(this.engine.board[r][c] === null) {
+                    if(sz===19 && Math.random()>0.1 && !this.hasNeighbor(r,c)) continue; 
+                    moves.push({r,c});
+                }
+            }
+        }
+        moves.sort(() => Math.random() - 0.5);
+        let best = null, maxScore = -Infinity;
+        for(let m of moves) {
+            let score = Math.random(); 
+            const testBoard = this.engine.cloneBoard();
+            testBoard[m.r][m.c] = this.engine.turn;
+            const opp = this.engine.turn === 'black' ? 'white' : 'black';
+            const killed = this.engine.findDeadGroups(testBoard, opp).length;
+            if(killed > 0) score += 20 * killed;
+            const libs = this.engine.countLiberties(testBoard, m.r, m.c);
+            if(libs === 1) score -= 10;
+            if(libs === 0 && killed === 0) continue;
+            const dist = Math.abs(m.r - sz/2) + Math.abs(m.c - sz/2);
+            score -= dist * 0.1;
+            if(score > maxScore) { maxScore = score; best = m; }
+        }
+        return best;
+    }
+    hasNeighbor(r, c) {
+        for(let i=r-2; i<=r+2; i++) {
+            for(let j=c-2; j<=c+2; j++) {
+                if(i>=0 && i<this.engine.size && j>=0 && j<this.engine.size && this.engine.board[i][j]) return true;
+            }
+        }
+        return false;
+    }
+}
+
+class GoApp {
+    constructor() {
+        this.canvas = document.getElementById('goBoard');
+        this.ctx = this.canvas.getContext('2d');
+        this.boardContainer = document.getElementById('boardContainer');
+        this.engine = null;
+        this.ai = null;
+        this.cellSize = 0;
+        this.padding = 0;
+        this.mouse = { r: -1, c: -1 };
+        this.lastMove = null;
+        this.opponentType = 'human';
+
+        this.canvas.addEventListener('mousemove', e => this.onMove(e));
+        this.canvas.addEventListener('mouseleave', () => { this.mouse = {r:-1, c:-1}; this.draw(); });
+        this.canvas.addEventListener('click', () => this.onClick());
+        this.resizeObserver = new ResizeObserver(() => this.handleResize());
+        this.resizeObserver.observe(this.boardContainer);
+    }
+
+    startGame() {
+        const size = parseInt(document.getElementById('boardSize').value);
+        this.opponentType = document.getElementById('opponentType').value;
+        this.engine = new GoEngine(size);
+        this.ai = new AIPlayer(this.engine);
+        this.lastMove = null;
+        document.getElementById('settingsModal').classList.remove('open');
+        this.showToast("Match Started");
+        document.getElementById('whiteLabel').innerText = this.opponentType === 'cpu' ? "AI (CPU)" : "White";
+        this.updateUI();
+        this.handleResize();
+    }
+
+    openSettings() { document.getElementById('settingsModal').classList.add('open'); }
+
+    handleResize() {
+        if (!this.engine) return;
+        const rect = this.boardContainer.getBoundingClientRect();
+        let size = Math.min(rect.width, rect.height) - 40; 
+        const dpr = window.devicePixelRatio || 1;
+        this.canvas.width = size * dpr;
+        this.canvas.height = size * dpr;
+        this.canvas.style.width = `${size}px`;
+        this.canvas.style.height = `${size}px`;
+        this.ctx.scale(dpr, dpr);
+        this.padding = size * 0.08;
+        this.cellSize = (size - 2 * this.padding) / (this.engine.size - 1);
+        this.draw();
+    }
+
+    onMove(e) {
+        if(!this.engine || this.engine.gameOver) return;
+        if(this.opponentType === 'cpu' && this.engine.turn === 'white') return;
+        const rect = this.canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const c = Math.round((x - this.padding) / this.cellSize);
+        const r = Math.round((y - this.padding) / this.cellSize);
+        if (r >= 0 && r < this.engine.size && c >= 0 && c < this.engine.size) {
+            if (this.mouse.r !== r || this.mouse.c !== c) { this.mouse = { r, c }; this.draw(); }
+        } else {
+            if (this.mouse.r !== -1) { this.mouse = { r: -1, c: -1 }; this.draw(); }
+        }
+    }
+
+    async onClick() {
+        if(!this.engine || this.engine.gameOver) return;
+        if(this.opponentType === 'cpu' && this.engine.turn === 'white') return;
+        if(this.mouse.r === -1) return;
+        const {r, c} = this.mouse;
+        const result = this.engine.placeStone(r, c);
+        if(result) {
+            SoundEngine.playClack();
+            if(result.captured > 0) SoundEngine.playCapture();
+            this.lastMove = {r, c};
+            this.updateUI();
+            this.draw();
+            if(this.opponentType === 'cpu' && !this.engine.gameOver) await this.handleAI();
+        } else { this.showToast("Invalid Move"); }
+    }
+
+    async handleAI() {
+        document.getElementById('gameStatus').innerText = "AI is thinking...";
+        const move = await this.ai.makeMove();
+        if(move) {
+            const res = this.engine.placeStone(move.r, move.c);
+            SoundEngine.playClack();
+            if(res.captured > 0) SoundEngine.playCapture();
+            this.lastMove = {r: move.r, c: move.c};
+        } else { this.pass(true); }
+        this.updateUI();
+        this.draw();
+    }
+
+    pass(isAi = false) {
+        if(!this.engine || this.engine.gameOver) return;
+        if(this.engine.pass()) { this.endGame(); } 
+        else { this.showToast(isAi ? "AI Passed" : "You Passed"); this.updateUI(); this.lastMove = null; if(!isAi && this.opponentType === 'cpu') this.handleAI(); }
+    }
+    undo() {
+        if(this.engine.undo()) {
+            if(this.opponentType === 'cpu') this.engine.undo(); 
+            this.lastMove = null; this.updateUI(); this.draw(); this.showToast("Undo");
+        }
+    }
+    resign() { if(confirm("Resign current game?")) { this.engine.gameOver = true; this.updateUI(); this.showToast("You Resigned"); } }
+    endGame() {
+        const score = this.engine.calculateScore();
+        const totalB = score.black + this.engine.captures.black;
+        const totalW = score.white + this.engine.captures.white + 6.5;
+        const winner = totalB > totalW ? "Black" : "White";
+        alert(`Game Over! ${winner} Wins.\nBlack: ${totalB}\nWhite: ${totalW}`);
+    }
+    updateUI() {
+        const caps = this.engine.captures;
+        document.getElementById('scoreBlack').innerText = caps.black;
+        document.getElementById('scoreWhite').innerText = caps.white;
+        document.getElementById('playerBlack').classList.toggle('active', this.engine.turn === 'black');
+        document.getElementById('playerWhite').classList.toggle('active', this.engine.turn === 'white');
+        if(!this.engine.gameOver) {
+            document.getElementById('gameStatus').innerText = this.engine.turn === 'black' ? "Black's Turn" : (this.opponentType === 'cpu' ? "AI Thinking..." : "White's Turn");
+        } else { document.getElementById('gameStatus').innerText = "Game Over"; }
+    }
+    showToast(msg) {
+        const t = document.getElementById('toast');
+        t.innerText = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2000);
+    }
+
+    /* RENDERER - Pure White & Gradient Effects */
+    draw() {
+        if(!this.engine) return;
+        const ctx = this.ctx;
+        const sz = this.engine.size;
+        ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+        // 1. Grid
+        ctx.strokeStyle = '#080808';
+        ctx.lineWidth = 1.1; 
+        ctx.beginPath();
+        for(let i=0; i<sz; i++) {
+            const p = this.padding + i * this.cellSize;
+            ctx.moveTo(p, this.padding); ctx.lineTo(p, this.padding + (sz-1)*this.cellSize);
+            ctx.moveTo(this.padding, p); ctx.lineTo(this.padding + (sz-1)*this.cellSize, p);
+        }
+        ctx.stroke();
+
+        this.drawStars(ctx);
+        this.drawCoords(ctx);
+
+        for(let r=0; r<sz; r++) {
+            for(let c=0; c<sz; c++) {
+                const stone = this.engine.board[r][c];
+                if(stone) {
+                    this.drawStone(ctx, r, c, stone, false);
+                    if(this.lastMove && this.lastMove.r === r && this.lastMove.c === c) this.drawMarker(ctx, r, c, stone);
+                }
+            }
+        }
+        if(this.mouse.r !== -1 && !this.engine.board[this.mouse.r][this.mouse.c]) {
+            ctx.globalAlpha = 0.5;
+            this.drawStone(ctx, this.mouse.r, this.mouse.c, this.engine.turn, true);
+            ctx.globalAlpha = 1.0;
+        }
+    }
+
+    drawStone(ctx, r, c, color, isGhost) {
+        const x = this.padding + c * this.cellSize;
+        const y = this.padding + r * this.cellSize;
+        const rad = this.cellSize * 0.48;
+
+        // Shadow for depth
+        if(!isGhost) {
+            ctx.shadowColor = 'rgba(0,0,0,0.3)';
+            ctx.shadowBlur = 6;
+            ctx.shadowOffsetY = 3;
+        }
+
+        ctx.beginPath();
+        ctx.arc(x, y, rad, 0, Math.PI*2);
+        
+        // Gradient for 3D sphere look
+        const grad = ctx.createRadialGradient(x - rad/3, y - rad/3, rad/10, x, y, rad);
+        
+        if(color === 'black') {
+            // Black stone gradient (Dark Grey -> Pitch Black)
+            grad.addColorStop(0, '#555555'); 
+            grad.addColorStop(1, '#000000');
+        } else {
+            // White stone gradient (Pure White -> Soft Grey)
+            grad.addColorStop(0, '#FFFFFF');
+            grad.addColorStop(1, '#E0E0E0'); 
+            if(!isGhost) {
+                ctx.strokeStyle = 'rgba(0,0,0,0.1)'; 
+                ctx.lineWidth = 1;
+            }
+        }
+        
+        ctx.fillStyle = grad;
+        ctx.fill();
+        if(color === 'white' && !isGhost) ctx.stroke();
+        
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+    }
+
+    drawMarker(ctx, r, c, color) {
+        const x = this.padding + c * this.cellSize;
+        const y = this.padding + r * this.cellSize;
+        ctx.fillStyle = color === 'black' ? 'rgba(255,255,255,0.8)' : 'rgba(0,0,0,0.8)';
+        ctx.beginPath();
+        ctx.arc(x, y, this.cellSize * 0.1, 0, Math.PI*2); 
+        ctx.fill();
+    }
+
+    drawStars(ctx) {
+        const sz = this.engine.size;
+        let stars = [];
+        if(sz===19) stars = [[3,3],[3,9],[3,15],[9,3],[9,9],[9,15],[15,3],[15,9],[15,15]];
+        else if(sz===13) stars = [[3,3],[3,9],[9,3],[9,9],[6,6]];
+        else if(sz===9) stars = [[2,2],[2,6],[6,2],[6,6],[4,4]];
+
+        ctx.fillStyle = '#080808';
+        stars.forEach(([r,c]) => {
+            const x = this.padding + c * this.cellSize;
+            const y = this.padding + r * this.cellSize;
+            ctx.beginPath();
+            ctx.arc(x, y, 3.5, 0, Math.PI*2);
+            ctx.fill();
+        });
+    }
+
+    drawCoords(ctx) {
+        const sz = this.engine.size;
+        ctx.fillStyle = '#337DEB';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const alpha = "ABCDEFGHJKLMNOPQRST";
+        for(let i=0; i<sz; i++) {
+            const p = this.padding + i * this.cellSize;
+            ctx.fillText(alpha[i], p, this.padding - 24);
+            ctx.fillText(alpha[i], p, this.padding + (sz-1)*this.cellSize + 24);
+            ctx.fillText(sz-i, this.padding - 24, p);
+            ctx.fillText(sz-i, this.padding + (sz-1)*this.cellSize + 24, p);
+        }
+    }
+}
+
+const app = new GoApp();
+</script>
+</body>
+</html>
